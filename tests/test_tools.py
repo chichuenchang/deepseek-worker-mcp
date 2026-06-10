@@ -48,3 +48,29 @@ def test_read_offset_limit(tmp_path):
 def test_read_outside_blocked(tmp_path):
     out, _ = run("Read", {"path": "../x"}, tmp_path)
     assert out.startswith("ERROR")
+
+
+def test_edit_single(tmp_path):
+    (tmp_path / "f.txt").write_text("foo bar", encoding="utf-8")
+    out, tracker = run("Edit", {"path": "f.txt", "old_string": "foo", "new_string": "baz"}, tmp_path)
+    assert out.startswith("OK")
+    assert (tmp_path / "f.txt").read_text() == "baz bar"
+    assert tracker.manifest()[0]["action"] == "edited"
+
+
+def test_edit_not_found(tmp_path):
+    (tmp_path / "f.txt").write_text("foo", encoding="utf-8")
+    out, _ = run("Edit", {"path": "f.txt", "old_string": "zzz", "new_string": "x"}, tmp_path)
+    assert "not found" in out
+
+
+def test_edit_multi_without_replace_all(tmp_path):
+    (tmp_path / "f.txt").write_text("a a a", encoding="utf-8")
+    out, _ = run("Edit", {"path": "f.txt", "old_string": "a", "new_string": "b"}, tmp_path)
+    assert "appears 3 times" in out
+
+
+def test_edit_replace_all(tmp_path):
+    (tmp_path / "f.txt").write_text("a a a", encoding="utf-8")
+    out, _ = run("Edit", {"path": "f.txt", "old_string": "a", "new_string": "b", "replace_all": True}, tmp_path)
+    assert (tmp_path / "f.txt").read_text() == "b b b"

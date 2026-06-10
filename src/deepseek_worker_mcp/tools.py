@@ -106,9 +106,47 @@ def _execute_write(args, workspace, denylist, tracker):
     return f"OK: wrote {len(content)} chars to {path}"
 
 
+def _execute_edit(args, workspace, denylist, tracker):
+    path = args.get("path", "")
+    old = args.get("old_string", "")
+    new = args.get("new_string", "")
+    replace_all = bool(args.get("replace_all", False))
+    if not path or old == "":
+        return "ERROR: missing required 'path' or 'old_string'"
+    try:
+        abs_path = resolve_safe_path(path, workspace, denylist)
+    except SandboxViolation as e:
+        return f"ERROR: {e}"
+    if not abs_path.exists():
+        return f"ERROR: file not found: {path}"
+    if _is_binary(abs_path):
+        return f"ERROR: {path} appears to be binary; refusing to edit as text."
+    try:
+        text = abs_path.read_text(encoding="utf-8", errors="replace")
+    except Exception as e:
+        return f"ERROR: failed to read {path}: {e}"
+    count = text.count(old)
+    if count == 0:
+        return f"ERROR: old_string not found in {path}"
+    if count > 1 and not replace_all:
+        return (
+            f"ERROR: old_string appears {count} times in {path}. "
+            f"Use replace_all=true or add surrounding context to make it unique."
+        )
+    new_text = text.replace(old, new) if replace_all else text.replace(old, new, 1)
+    try:
+        abs_path.write_text(new_text, encoding="utf-8")
+    except Exception as e:
+        return f"ERROR: failed to write {path}: {e}"
+    n = count if replace_all else 1
+    tracker.record(path, "edited", n)
+    return f"OK: replaced {n} occurrence(s) in {path}"
+
+
 TOOL_REGISTRY = {
     "Read": _execute_read,
     "Write": _execute_write,
+    "Edit": _execute_edit,
 }
 
 
