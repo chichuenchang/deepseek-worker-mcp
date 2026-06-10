@@ -86,7 +86,7 @@ No write-then-run vector exists because no tool executes code. Optional `denylis
 
 --- files changed ---
 - written  src/i18n/en.json        (412 lines)
-- edited   src/components/App.tsx   (3 lines)
+- edited   src/components/App.tsx   (3 edit(s))
 
 --- assumptions ---
 - Treated keys with dots as nested paths.
@@ -98,14 +98,14 @@ No write-then-run vector exists because no tool executes code. Optional `denylis
 model=deepseek-v4-pro  turns=12  tool_calls=34  tokens=18840 (prompt 15.2k / completion 3.6k)  duration=41.2s
 ```
 
-Internally `run_agent` returns a dict: `final_message`, `files_changed: [{path, action, lines}]`, `assumptions: [str]`, `couldnt_do: [str]`, `metrics: {model, turns_used, tool_calls, tokens:{prompt,completion,total}, duration_seconds}`. `assumptions`/`couldnt_do` are parsed best-effort from the worker's final message via labeled sections in the system prompt; absence is fine.
+Internally `run_agent` returns a dict: `final_message`, `files_changed: [{path, action, count}]` (`count` = line count for `written`, occurrences for `edited`), `assumptions: [str]`, `couldnt_do: [str]`, `status: "ok" | "max_turns"`, `metrics: {model, turns_used, tool_calls, tokens:{prompt,completion,total}, duration_seconds}`. `assumptions`/`couldnt_do` are parsed best-effort from the worker's final message via labeled sections in the system prompt; absence is fine.
 
 ## 10. Agent loop details
 
 - OpenAI-compatible client: `base_url=https://api.deepseek.com`, `tool_choice="auto"`.
 - System prompt states: workspace path, files-only tool list, "read before edit", "iterate file-by-file for batch work", "don't ask the parent questions — make and document assumptions", "on tool ERROR decide retry/skip/stop, don't loop". Asks the worker to end with optional `ASSUMPTIONS:` and `COULD NOT DO:` sections.
 - **Thinking-mode passthrough:** append the full `response.model_dump(exclude_none=True)` assistant message (including `reasoning_content`) to `messages` each turn; required or v4-pro returns HTTP 400.
-- Loop until the assistant returns no `tool_calls` (done) or `max_turns` reached (raise `AgentLoopError` carrying last assistant text).
+- Loop until the assistant returns no `tool_calls` (done, `status="ok"`) or `max_turns` reached. On max_turns, return a result with `status="max_turns"` and the partial manifest (do not discard work). `AgentLoopError` is reserved for unrecoverable API errors and is caught by the server.
 - **Retry:** connection error / rate limit / 5xx → retry with linear backoff (2 attempts). 4xx → fail fast.
 - Logs to `~/.deepseek-mcp/server.log` (600); `content`/`new_string` redacted. Usage line per delegation in `~/.deepseek-mcp/usage.log` (600), task truncated to 60 chars, context never logged.
 
