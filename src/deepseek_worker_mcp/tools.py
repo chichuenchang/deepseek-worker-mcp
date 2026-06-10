@@ -143,10 +143,92 @@ def _execute_edit(args, workspace, denylist, tracker):
     return f"OK: replaced {n} occurrence(s) in {path}"
 
 
+def _execute_glob(args, workspace, denylist, tracker):
+    pattern = args.get("pattern", "")
+    if not pattern:
+        return "ERROR: missing required 'pattern' argument"
+    base = args.get("path", "")
+    try:
+        base_path = resolve_safe_path(base, workspace, denylist) if base else workspace.resolve()
+    except SandboxViolation as e:
+        return f"ERROR: {e}"
+    ws_resolved = workspace.resolve()
+    raw = sorted(_glob.glob(str(base_path / pattern), recursive=True))
+    safe, rejected = [], 0
+    for m in raw:
+        p = _safe_match(m, ws_resolved)
+        if p is None:
+            rejected += 1
+            continue
+        safe.append(p)
+    rel = []
+    for p in safe[:500]:
+        try:
+            rel.append(str(p.relative_to(ws_resolved)))
+        except ValueError:
+            rel.append(str(p))
+    summary = f"Found {len(safe)} match(es)"
+    if len(safe) > 500:
+        summary += " (showing first 500)"
+    if rejected:
+        summary += f" [{rejected} hidden: outside workspace]"
+    return summary + ":\n" + "\n".join(rel)
+
+
+def _execute_grep(args, workspace, denylist, tracker):
+    pattern = args.get("pattern", "")
+    if not pattern:
+        return "ERROR: missing required 'pattern' argument"
+    base = args.get("path", "")
+    file_glob = args.get("glob", "**/*")
+    try:
+        max_matches = max(1, min(int(args.get("max_matches", 100)), 1000))
+    except (TypeError, ValueError):
+        max_matches = 100
+    try:
+        base_path = resolve_safe_path(base, workspace, denylist) if base else workspace.resolve()
+    except SandboxViolation as e:
+        return f"ERROR: {e}"
+    try:
+        regex = re.compile(pattern)
+    except re.error as e:
+        return f"ERROR: invalid regex: {e}"
+    ws_resolved = workspace.resolve()
+    results = []
+    for fp in _glob.iglob(str(base_path / file_glob), recursive=True):
+        p = _safe_match(fp, ws_resolved)
+        if p is None or not p.is_file() or _is_binary(p):
+            continue
+        try:
+            for lineno, line in enumerate(
+                p.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+            ):
+                if regex.search(line):
+                    try:
+                        rel = p.relative_to(ws_resolved)
+                    except ValueError:
+                        rel = p
+                    results.append(f"{rel}:{lineno}: {line}")
+                    if len(results) >= max_matches:
+                        break
+        except Exception:
+            continue
+        if len(results) >= max_matches:
+            break
+    if not results:
+        return f"No matches found for pattern: {pattern}"
+    header = f"Found {len(results)} match(es)"
+    if len(results) >= max_matches:
+        header += f" (limit {max_matches} reached)"
+    return header + ":\n" + "\n".join(results)
+
+
 TOOL_REGISTRY = {
     "Read": _execute_read,
     "Write": _execute_write,
     "Edit": _execute_edit,
+    "Glob": _execute_glob,
+    "Grep": _execute_grep,
 }
 
 

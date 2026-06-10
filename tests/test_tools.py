@@ -74,3 +74,28 @@ def test_edit_replace_all(tmp_path):
     (tmp_path / "f.txt").write_text("a a a", encoding="utf-8")
     out, _ = run("Edit", {"path": "f.txt", "old_string": "a", "new_string": "b", "replace_all": True}, tmp_path)
     assert (tmp_path / "f.txt").read_text() == "b b b"
+
+
+def test_glob_matches(tmp_path):
+    (tmp_path / "a.py").write_text("x")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "b.py").write_text("y")
+    out, _ = run("Glob", {"pattern": "**/*.py"}, tmp_path)
+    assert "a.py" in out and "b.py" in out.replace("\\", "/")
+
+
+def test_grep_matches(tmp_path):
+    (tmp_path / "f.txt").write_text("alpha\nbeta\nalgae", encoding="utf-8")
+    out, _ = run("Grep", {"pattern": "^al"}, tmp_path)
+    assert "alpha" in out and "algae" in out and "beta" not in out
+
+
+def test_grep_no_match(tmp_path):
+    (tmp_path / "f.txt").write_text("xyz", encoding="utf-8")
+    out, _ = run("Grep", {"pattern": "qqq"}, tmp_path)
+    assert "No matches" in out
+
+
+def test_grep_bad_regex(tmp_path):
+    out, _ = run("Grep", {"pattern": "([", }, tmp_path)
+    assert "invalid regex" in out
