@@ -1,0 +1,50 @@
+import pytest
+from pathlib import Path
+
+from deepseek_worker_mcp.tools import ChangeTracker, execute_tool
+
+
+def run(name, args, ws, denylist=None):
+    tracker = ChangeTracker()
+    out = execute_tool(name, args, ws, denylist or [], tracker)
+    return out, tracker
+
+
+def test_write_creates_and_tracks(tmp_path):
+    out, tracker = run("Write", {"path": "a/b.txt", "content": "x\ny\n"}, tmp_path)
+    assert out.startswith("OK")
+    assert (tmp_path / "a" / "b.txt").read_text() == "x\ny\n"
+    assert tracker.manifest() == [{"path": "a/b.txt", "action": "written", "count": 2}]
+
+
+def test_write_too_big_rejected(tmp_path):
+    out, _ = run("Write", {"path": "big.txt", "content": "a" * 5_000_001}, tmp_path)
+    assert "exceeds" in out
+
+
+def test_read_happy(tmp_path):
+    (tmp_path / "f.txt").write_text("hello", encoding="utf-8")
+    out, _ = run("Read", {"path": "f.txt"}, tmp_path)
+    assert out == "hello"
+
+
+def test_read_missing(tmp_path):
+    out, _ = run("Read", {"path": "nope.txt"}, tmp_path)
+    assert "file not found" in out
+
+
+def test_read_binary_refused(tmp_path):
+    (tmp_path / "b.bin").write_bytes(b"\x00\x01\x02")
+    out, _ = run("Read", {"path": "b.bin"}, tmp_path)
+    assert "binary" in out
+
+
+def test_read_offset_limit(tmp_path):
+    (tmp_path / "f.txt").write_text("l0\nl1\nl2\nl3", encoding="utf-8")
+    out, _ = run("Read", {"path": "f.txt", "offset": 1, "limit": 2}, tmp_path)
+    assert out == "l1\nl2"
+
+
+def test_read_outside_blocked(tmp_path):
+    out, _ = run("Read", {"path": "../x"}, tmp_path)
+    assert out.startswith("ERROR")

@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import glob as _glob
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .safety import SandboxViolation, resolve_safe_path
+
+MAX_TOOL_OUTPUT = 50_000
+MAX_WRITE_BYTES = 5_000_000
+
+
+@dataclass
+class ChangeTracker:
+    changes: dict = field(default_factory=dict)  # path -> {"action", "count"}
+
+    def record(self, path: str, action: str, count: int) -> None:
+        existing = self.changes.get(path)
+        if existing and existing["action"] == "written":
+            existing["count"] = count
+        else:
+            self.changes[path] = {"action": action, "count": count}
+
+    def manifest(self) -> list[dict]:
+        return [{"path": p, **v} for p, v in self.changes.items()]
+
+
+def _truncate(text: str) -> str:
+    if len(text) > MAX_TOOL_OUTPUT:
+        return text[:MAX_TOOL_OUTPUT] + (
+            f"\n... [truncated, total {len(text)} chars, showing first {MAX_TOOL_OUTPUT}]"
+        )
+    return text
+
+
+def _is_binary(path: Path, sniff: int = 8192) -> bool:
+    try:
+        with path.open("rb") as f:
+            return b"\x00" in f.read(sniff)
+    except Exception:
+        return False
+
+
+def _line_count(text: str) -> int:
+    if not text:
+        return 0
+    return text.count("\n") + (0 if text.endswith("\n") else 1)
+
+
+def _safe_match(path_str: str, ws_resolved: Path) -> Path | None:
+    try:
+        p = Path(path_str).resolve()
+        p.relative_to(ws_resolved)
+        return p
+    except (ValueError, OSError):
+        return None
+
+
+def _execute_read(args, workspace, denylist, tracker):
+    path = args.get("path", "")
+    if not path:
+        return "ERROR: missing required 'path' argument"
+    try:
+        abs_path = resolve_safe_path(path, workspace, denylist)
+    except SandboxViolation as e:
+        return f"ERROR: {e}"
+    if not abs_path.exists():
+        return f"ERROR: file not found: {path}"
+    if not abs_path.is_file():
+        return f"ERROR: not a file: {path}"
+    if _is_binary(abs_path):
+        return f"ERROR: {path} appears to be binary; refusing to read as text."
+    try:
+        text = abs_path.read_text(encoding="utf-8", errors="replace")
+    except Exception as e:
+        return f"ERROR: failed to read {path}: {e}"
+    offset = int(args.get("offset", 0) or 0)
+    limit = args.get("limit")
+    if offset or limit:
+        lines = text.splitlines()
+        end = offset + int(limit) if limit else len(lines)
+        text = "\n".join(lines[offset:end])
+    return _truncate(text)
+
+
+def _execute_write(args, workspace, denylist, tracker):
+    path = args.get("path", "")
+    content = args.get("content", "")
+    if not path:
+        return "ERROR: missing required 'path' argument"
+    if not isinstance(content, str):
+        return "ERROR: 'content' must be a string"
+    if len(content.encode("utf-8", errors="replace")) > MAX_WRITE_BYTES:
+        return f"ERROR: content exceeds {MAX_WRITE_BYTES} bytes; split into smaller writes."
+    try:
+        abs_path = resolve_safe_path(path, workspace, denylist)
+    except SandboxViolation as e:
+        return f"ERROR: {e}"
+    try:
+        abs_path.parent.mkdir(parents=True, exist_ok=True)
+        abs_path.write_text(content, encoding="utf-8")
+    except Exception as e:
+        return f"ERROR: failed to write {path}: {e}"
+    tracker.record(path, "written", _line_count(content))
+    return f"OK: wrote {len(content)} chars to {path}"
+
+
+TOOL_REGISTRY = {
+    "Read": _execute_read,
+    "Write": _execute_write,
+}
+
+
+def execute_tool(name, args, workspace, denylist, tracker):
+    fn = TOOL_REGISTRY.get(name)
+    if fn is None:
+        return f"ERROR: unknown tool '{name}'. Available: {list(TOOL_REGISTRY)}"
+    return fn(args, workspace, denylist, tracker)
