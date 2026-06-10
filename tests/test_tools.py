@@ -99,3 +99,14 @@ def test_grep_no_match(tmp_path):
 def test_grep_bad_regex(tmp_path):
     out, _ = run("Grep", {"pattern": "([", }, tmp_path)
     assert "invalid regex" in out
+
+
+def test_schemas_only_allowed_and_no_bash():
+    from deepseek_worker_mcp.tools import build_tool_schemas
+
+    schemas = build_tool_schemas(["Read", "Write", "Edit", "Glob", "Grep", "Bash"])
+    names = {s["function"]["name"] for s in schemas}
+    assert names == {"Read", "Write", "Edit", "Glob", "Grep"}  # Bash never present
+    for s in schemas:
+        assert s["type"] == "function"
+        assert "parameters" in s["function"]

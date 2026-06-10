@@ -237,3 +237,80 @@ def execute_tool(name, args, workspace, denylist, tracker):
     if fn is None:
         return f"ERROR: unknown tool '{name}'. Available: {list(TOOL_REGISTRY)}"
     return fn(args, workspace, denylist, tracker)
+
+
+_SCHEMAS = {
+    "Read": {
+        "name": "Read",
+        "description": "Read a UTF-8 text file. Use before editing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path relative to the workspace."},
+                "offset": {"type": "integer", "description": "Start line (0-indexed). Optional."},
+                "limit": {"type": "integer", "description": "Number of lines. Optional."},
+            },
+            "required": ["path"],
+        },
+    },
+    "Write": {
+        "name": "Write",
+        "description": "Write/overwrite a file (UTF-8). Creates parent dirs. Max 5MB.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "content": {"type": "string"},
+            },
+            "required": ["path", "content"],
+        },
+    },
+    "Edit": {
+        "name": "Edit",
+        "description": "Exact string replace. Fails on multiple matches unless replace_all=true.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "old_string": {"type": "string"},
+                "new_string": {"type": "string"},
+                "replace_all": {"type": "boolean"},
+            },
+            "required": ["path", "old_string", "new_string"],
+        },
+    },
+    "Glob": {
+        "name": "Glob",
+        "description": "Find files by glob pattern (e.g. **/*.py). Paths outside the workspace are filtered.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string"},
+                "path": {"type": "string", "description": "Base dir, relative. Optional."},
+            },
+            "required": ["pattern"],
+        },
+    },
+    "Grep": {
+        "name": "Grep",
+        "description": "Regex search file contents. Binary files skipped.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string"},
+                "path": {"type": "string"},
+                "glob": {"type": "string", "description": "File glob filter (default **/*)."},
+                "max_matches": {"type": "integer", "description": "Default 100, cap 1000."},
+            },
+            "required": ["pattern"],
+        },
+    },
+}
+
+
+def build_tool_schemas(allowed):
+    return [
+        {"type": "function", "function": _SCHEMAS[name]}
+        for name in allowed
+        if name in _SCHEMAS
+    ]
