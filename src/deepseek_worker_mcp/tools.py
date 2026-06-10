@@ -18,9 +18,12 @@ class ChangeTracker:
     def record(self, path: str, action: str, count: int) -> None:
         existing = self.changes.get(path)
         if existing and existing["action"] == "written":
-            existing["count"] = count
-        else:
-            self.changes[path] = {"action": action, "count": count}
+            # File was created this run. A later re-write refreshes the line
+            # count; a later edit keeps it labelled "written" with that count.
+            if action == "written":
+                existing["count"] = count
+            return
+        self.changes[path] = {"action": action, "count": count}
 
     def manifest(self) -> list[dict]:
         return [{"path": p, **v} for p, v in self.changes.items()]

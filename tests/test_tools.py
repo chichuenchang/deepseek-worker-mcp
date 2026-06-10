@@ -76,6 +76,15 @@ def test_edit_replace_all(tmp_path):
     assert (tmp_path / "f.txt").read_text() == "b b b"
 
 
+def test_write_then_edit_stays_written_with_line_count(tmp_path):
+    tracker = ChangeTracker()
+    execute_tool("Write", {"path": "f.txt", "content": "l0\nl1\nl2\n"}, tmp_path, [], tracker)
+    execute_tool("Edit", {"path": "f.txt", "old_string": "l1", "new_string": "X"}, tmp_path, [], tracker)
+    # created this run -> reported as written, count is the write's line count (3), not edit occurrences (1)
+    assert tracker.manifest() == [{"path": "f.txt", "action": "written", "count": 3}]
+    assert (tmp_path / "f.txt").read_text() == "l0\nX\nl2\n"
+
+
 def test_glob_matches(tmp_path):
     (tmp_path / "a.py").write_text("x")
     (tmp_path / "sub").mkdir()
