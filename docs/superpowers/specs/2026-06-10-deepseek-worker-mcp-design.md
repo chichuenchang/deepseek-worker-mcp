@@ -1,7 +1,9 @@
 # deepseek-worker-mcp — Design Spec
 
 **Date:** 2026-06-10
-**Status:** Approved (design), pre-implementation
+**Status:** Implemented (v0.2.0). This spec records the v1 (0.1.0) design and has been
+refreshed to current; see [CHANGELOG.md](../../../CHANGELOG.md) for the version history —
+notably the `deepseek_set_mode` runtime toggle added in 0.2.0.
 **Author:** Jim Zheng (with Claude)
 
 ## 1. Purpose
@@ -29,7 +31,7 @@ No Bash/exec, no container sandbox, no stateful multi-call worker sessions, no `
 
 | File | Responsibility |
 |---|---|
-| `src/deepseek_worker_mcp/server.py` | FastMCP stdio server. Tools `ping()` and `delegate_to_deepseek(...)`. Windows `WindowsSelectorEventLoopPolicy`. Structured-result formatting. Usage logging. |
+| `src/deepseek_worker_mcp/server.py` | FastMCP stdio server. Tools `ping()`, `delegate_to_deepseek(...)`, and `deepseek_set_mode(...)` (runtime on/off toggle). Windows `WindowsSelectorEventLoopPolicy`. Structured-result formatting. Usage logging. |
 | `src/deepseek_worker_mcp/config.py` | Load `~/.deepseek-mcp/config.json` + env overrides. Dataclass `Config`. Validation with safe fallbacks. |
 | `src/deepseek_worker_mcp/agent_loop.py` | OpenAI-compatible client → DeepSeek. Multi-turn tool loop. Thinking-mode (`reasoning_content`) passthrough. Transient-error retry. Returns final message + metrics + change manifest. |
 | `src/deepseek_worker_mcp/tools.py` | Five file tools + OpenAI function schemas. Routes every path through `safety`. Tracks changed files. |
@@ -38,12 +40,12 @@ No Bash/exec, no container sandbox, no stateful multi-call worker sessions, no `
 | `skills/delegate-to-deepseek/SKILL.md` | Orchestrator brain: when to delegate, how to spec a task, how to verify, when not to delegate. |
 | `install.ps1`, `install.sh` | uv venv, editable install, `claude mcp add deepseek -s user`, deploy skill. |
 | `pyproject.toml` | Package metadata, deps (`mcp`, `openai`), console script `deepseek-mcp`. |
-| `tests/` | pytest suite (see §11). |
+| `tests/` | pytest suite (see §12). |
 
 ## 6. MCP tools exposed to Claude
 
 ### `ping() -> str`
-Health check. Returns version, mode (`auto`/`off`), and config status (workspace short path + default model), or a `NOT_CONFIGURED` reason.
+Health check. Returns version, the **effective delegation mode** (see §6 `deepseek_set_mode`), and config status (workspace short path + default model), or a `NOT_CONFIGURED` reason.
 
 ### `delegate_to_deepseek(task: str, context: str = "", model: str = "", workspace: str = "") -> str`
 Runs a DeepSeek worker loop and returns a formatted structured result.
@@ -53,7 +55,15 @@ Runs a DeepSeek worker loop and returns a formatted structured result.
 - `model` — optional per-call override (e.g. `deepseek-v4-flash`); empty = config default.
 - `workspace` — optional per-call workspace override (must exist; else error). Empty = config default (cwd).
 
-`DEEPSEEK_MODE=off` short-circuits and tells Claude to continue itself.
+Short-circuits with a disabled message when the effective mode is `off`.
+
+### `deepseek_set_mode(mode: str) -> str`
+Turns delegation on/off for the rest of the session — **no restart**. `mode`:
+- `"off"` — `delegate_to_deepseek` short-circuits with a disabled message.
+- `"on"` — enables delegation.
+- `"auto"` — clears the override, reverting to the `DEEPSEEK_MODE` launch default.
+
+**Mode precedence:** runtime override (this tool) > `DEEPSEEK_MODE` env > `on`. The override is in-memory and **session-scoped** — it resets when the server restarts, so a stale "off" can't silently disable delegation in a later session. `ping` reports the effective mode.
 
 ## 7. Worker tool set (files-only)
 
@@ -138,10 +148,14 @@ Precedence: env (`DEEPSEEK_API_KEY`, `DEEPSEEK_WORKSPACE`, `DEEPSEEK_MODE`) > co
 - `Glob`/`Grep`: matches, symlink-out filtered, max_matches cap, binary skipped.
 - `Config.load`: env override, missing key error, bad JSON error, workspace fallback, allowed_tools sanitized to files-only.
 
-**Integration:**
-- Mock the OpenAI client; feed a scripted tool-calling transcript (e.g. Read→Edit→final with `ASSUMPTIONS:`); assert the manifest captures files_changed, assumptions, metrics, and that the workspace was honored. No network in CI.
+**Server / mode** (`test_server.py`, `test_mode.py`):
+- `_format_result` renders the manifest string (written/edited lines, assumptions, could-not-do, metrics).
+- `deepseek_set_mode` + `_effective_mode`: precedence (runtime > env > on), on/off/auto, and `delegate_to_deepseek` short-circuits when off.
 
-**Live smoke (opt-in, `DEEPSEEK_LIVE=1` + key):**
+**Integration** (`test_agent_loop.py`):
+- Mock the OpenAI client; feed a scripted tool-calling transcript (e.g. Read→Edit→final with `ASSUMPTIONS:`); assert the manifest captures files_changed, assumptions, metrics, and that the workspace was honored. No network in CI. Also covers max_turns → `status="max_turns"`.
+
+**Live smoke (opt-in, `DEEPSEEK_LIVE=1` + key)** (`test_live_smoke.py`):
 - Tiny task on `deepseek-v4-flash` against a temp workspace; assert a file gets written and a manifest returns.
 
 ## 13. Packaging & install
@@ -166,6 +180,7 @@ Precedence: env (`DEEPSEEK_API_KEY`, `DEEPSEEK_WORKSPACE`, `DEEPSEEK_MODE`) > co
 deepseek-worker-mcp/
   pyproject.toml
   README.md
+  CHANGELOG.md
   install.ps1
   install.sh
   src/deepseek_worker_mcp/
@@ -181,5 +196,9 @@ deepseek-worker-mcp/
     test_tools.py
     test_config.py
     test_agent_loop.py
+    test_server.py
+    test_mode.py
+    test_live_smoke.py
   docs/superpowers/specs/2026-06-10-deepseek-worker-mcp-design.md
+  docs/superpowers/plans/2026-06-10-deepseek-worker-mcp.md
 ```
