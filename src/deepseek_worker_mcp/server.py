@@ -51,6 +51,11 @@ logger = logging.getLogger(__name__)
 
 mcp = FastMCP("deepseek-mcp")
 
+# Session-scoped delegation override set via the deepseek_set_mode tool.
+# None = fall back to the DEEPSEEK_MODE env default. Resets when the server restarts,
+# so a stale "off" can never silently disable delegation in a future session.
+_runtime_mode_override: str | None = None
+
 
 def _shorten_path(p: Path) -> str:
     s = str(p)
@@ -60,16 +65,43 @@ def _shorten_path(p: Path) -> str:
     return s
 
 
+def _effective_mode() -> str:
+    """Resolve delegation mode: runtime override > DEEPSEEK_MODE env > 'on'."""
+    if _runtime_mode_override in ("on", "off"):
+        return _runtime_mode_override
+    env = os.getenv("DEEPSEEK_MODE", "").strip().lower()
+    return "off" if env == "off" else "on"
+
+
 @mcp.tool()
 def ping() -> str:
     """Health check. Returns version, mode, and config status."""
-    mode = os.getenv("DEEPSEEK_MODE", "auto")
     try:
         cfg = Config.load()
         status = f"workspace={_shorten_path(cfg.workspace)} (sandbox), model={cfg.model}"
     except Exception as e:
         status = f"NOT_CONFIGURED ({e})"
-    return f"pong from deepseek-worker-mcp v{__version__} | mode={mode} | {status}"
+    return f"pong from deepseek-worker-mcp v{__version__} | mode={_effective_mode()} | {status}"
+
+
+@mcp.tool()
+def deepseek_set_mode(mode: str) -> str:
+    """Turn DeepSeek delegation on or off for the rest of this session — no restart.
+
+    Use this when the user says things like "turn deepseek off", "stop delegating",
+    or "re-enable deepseek". Takes effect on the next delegate_to_deepseek call and
+    lasts until changed again or the server restarts.
+
+    Args:
+        mode: "off" disables delegation, "on" enables it, "auto" reverts to the
+              DEEPSEEK_MODE launch default.
+    """
+    global _runtime_mode_override
+    m = (mode or "").strip().lower()
+    if m not in ("on", "off", "auto"):
+        return f"ERROR: mode must be 'on', 'off', or 'auto' (got {mode!r})"
+    _runtime_mode_override = None if m == "auto" else m
+    return f"OK: delegation override set to '{m}'. Effective now: {_effective_mode()}."
 
 
 @mcp.tool()
@@ -87,8 +119,11 @@ def delegate_to_deepseek(task: str, context: str = "", model: str = "", workspac
         model: Optional model override (e.g. "deepseek-v4-flash"). Empty = config default.
         workspace: Optional workspace override (must exist). Empty = config default.
     """
-    if os.getenv("DEEPSEEK_MODE", "auto") == "off":
-        return "DeepSeek delegation disabled (DEEPSEEK_MODE=off). Continue the task yourself."
+    if _effective_mode() == "off":
+        return (
+            "DeepSeek delegation is OFF (re-enable with the deepseek_set_mode tool, "
+            "mode='on'). Continue the task yourself."
+        )
     try:
         config = Config.load()
     except Exception as e:
@@ -172,7 +207,7 @@ def _log_usage(task: str, result: dict) -> None:
 def main() -> None:
     logger.info(
         "deepseek-worker-mcp v%s starting (mode=%s)",
-        __version__, os.getenv("DEEPSEEK_MODE", "auto"),
+        __version__, _effective_mode(),
     )
     try:
         mcp.run()

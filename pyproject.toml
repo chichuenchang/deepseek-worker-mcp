@@ -1,6 +1,6 @@
 [project]
 name = "deepseek-worker-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Claude-orchestrator / DeepSeek-worker MCP (files-only)"
 requires-python = ">=3.10"
 dependencies = ["mcp>=1.0.0", "openai>=1.0.0"]

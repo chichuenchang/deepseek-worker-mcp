@@ -59,7 +59,11 @@ guides Claude on when to call the tool. Or check health: ask Claude to call `pin
 
 Per-call overrides: `delegate_to_deepseek(task, context, model="deepseek-v4-flash", workspace="./src")`.
 
-Disable delegation for a session: launch Claude with `DEEPSEEK_MODE=off`.
+### Turning delegation on/off
+
+- **Soft (instruction):** tell Claude *"do this yourself, don't delegate"* / *"delegate this to deepseek"*. Instant, mid-conversation.
+- **Hard, on the fly (no restart):** ask Claude to *"turn deepseek off"* / *"on"* — it calls the `deepseek_set_mode` tool (`on` / `off` / `auto`). Session-scoped: the override lasts until changed again or the server restarts, then reverts to the launch default. `ping` shows the effective mode.
+- **At launch:** start Claude with `DEEPSEEK_MODE=off` to default the session off.
 
 ## Result manifest
 
