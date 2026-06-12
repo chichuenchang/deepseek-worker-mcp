@@ -26,7 +26,8 @@ if (-not (Test-Path $cfg)) {
     $key = Read-Host "Paste DeepSeek API key (Enter to skip)"
     if (-not $key) { $key = "PASTE_YOUR_DEEPSEEK_KEY_HERE" }
     @{ api_key = $key; model = "deepseek-v4-pro"; max_turns = 50;
-       allowed_tools = @("Read", "Write", "Edit", "Glob", "Grep"); denylist = @() } |
+       allowed_tools = @("Read", "Write", "Edit", "Glob", "Grep"); denylist = @();
+       thinking = $true; reasoning_effort = "max" } |
         ConvertTo-Json | Set-Content -Encoding utf8 $cfg
     Write-Host "wrote $cfg"
 }

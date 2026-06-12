@@ -21,7 +21,7 @@ if [ ! -f "$CFG" ]; then
     read -rsp "Paste DeepSeek API key (Enter to skip): " KEY < /dev/tty || true; echo
     [ -z "$KEY" ] && KEY="PASTE_YOUR_DEEPSEEK_KEY_HERE"
     ( umask 077; cat > "$CFG" <<EOF
-{"api_key":"$KEY","model":"deepseek-v4-pro","max_turns":50,"allowed_tools":["Read","Write","Edit","Glob","Grep"],"denylist":[]}
+{"api_key":"$KEY","model":"deepseek-v4-pro","max_turns":50,"allowed_tools":["Read","Write","Edit","Glob","Grep"],"denylist":[],"thinking":true,"reasoning_effort":"max"}
 EOF
 )
     echo "wrote $CFG"

@@ -34,6 +34,12 @@ questions — it makes documented assumptions, so be explicit.
 Default is `deepseek-v4-pro`. For large mechanical volume, pass `model="deepseek-v4-flash"` to cut
 cost. Escalate to pro only when the task needs reasoning.
 
+## Thinking mode
+Thinking (chain-of-thought) is ON by default at `reasoning_effort="max"`. For high-volume purely
+mechanical batches (bulk rename, format conversion, template stamping), pass `thinking="off"` to
+cut completion tokens — the chain-of-thought is billed but never returned to you. Per-call knobs:
+`thinking="on"/"off"`, `reasoning_effort="low"/"medium"/"high"/"max"`.
+
 ## After delegation — ALWAYS verify
 The tool returns a manifest (files changed, assumptions, could-not-do, metrics). Do NOT trust the
 summary alone:

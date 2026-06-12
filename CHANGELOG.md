@@ -3,6 +3,20 @@
 All notable changes to deepseek-worker-mcp. Semantic versioning; format loosely
 follows Keep a Changelog.
 
+## [0.3.0] — 2026-06-12
+
+### Added
+- DeepSeek v4 thinking mode support: `thinking` + `reasoning_effort` config keys and
+  per-call overrides on `delegate_to_deepseek` (`thinking="on"/"off"`,
+  `reasoning_effort="low"/"medium"/"high"/"max"`). Sent as
+  `extra_body={"thinking": {"type": "enabled"}}` + `reasoning_effort`; chain-of-thought
+  (`reasoning_content`) round-trips between turns but is not included in tool output.
+- `ping` reports thinking status (`thinking=on(effort=max)` / `thinking=off`).
+
+### Changed
+- Thinking is ON by default at `reasoning_effort="max"`. Disable per call with
+  `thinking="off"` for purely mechanical bulk work, or set `"thinking": false` in config.
+
 ## [0.2.0] — 2026-06-10
 
 ### Added

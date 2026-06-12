@@ -1,9 +1,10 @@
 # deepseek-worker-mcp — Design Spec
 
 **Date:** 2026-06-10
-**Status:** Implemented (v0.2.0). This spec records the v1 (0.1.0) design and has been
+**Status:** Implemented (v0.3.0). This spec records the v1 (0.1.0) design and has been
 refreshed to current; see [CHANGELOG.md](../../../CHANGELOG.md) for the version history —
-notably the `deepseek_set_mode` runtime toggle added in 0.2.0.
+notably the `deepseek_set_mode` runtime toggle added in 0.2.0 and the thinking-mode
+toggle (on by default, `reasoning_effort="max"`) added in 0.3.0.
 **Author:** Jim Zheng (with Claude)
 
 ## 1. Purpose
@@ -15,7 +16,7 @@ This is a clean implementation informed by an audit of `PsChina/deepseek-as-suba
 ## 2. Key decisions (locked)
 
 1. **Worker is files-only.** Tools: Read, Write, Edit, Glob, Grep. **No Bash / no code execution.** This makes sandbox escape structurally impossible — there is no write-then-run vector, which was the entire escape surface in the audited project.
-2. **Model:** default `deepseek-v4-pro`; per-call override to `deepseek-v4-flash` (or any id). Pro runs in thinking mode (`reasoning_content`) which the loop must echo back each turn.
+2. **Model:** default `deepseek-v4-pro`; per-call override to `deepseek-v4-flash` (or any id). Thinking mode is a per-request param (`extra_body={"thinking": {"type": "enabled"}}` + `reasoning_effort`), not a model property — on by default at `"max"`, toggleable in config or per call. When on, the loop must echo `reasoning_content` back each turn (it does, via full-message append).
 3. **Workspace:** defaults to the server process cwd (Claude's launch dir). **No secret denylist by default** — accepted tradeoff that readable files are sent to DeepSeek's API. An empty-by-default, configurable `denylist` field is included so the lever exists without changing default behavior.
 4. **Deliverable:** MCP server + a delegation skill (orchestrator brain) + a one-step install script. Windows-first (PowerShell), with a bash install for POSIX.
 
@@ -45,15 +46,17 @@ No Bash/exec, no container sandbox, no stateful multi-call worker sessions, no `
 ## 6. MCP tools exposed to Claude
 
 ### `ping() -> str`
-Health check. Returns version, the **effective delegation mode** (see §6 `deepseek_set_mode`), and config status (workspace short path + default model), or a `NOT_CONFIGURED` reason.
+Health check. Returns version, the **effective delegation mode** (see §6 `deepseek_set_mode`), and config status (workspace short path + default model + thinking status), or a `NOT_CONFIGURED` reason.
 
-### `delegate_to_deepseek(task: str, context: str = "", model: str = "", workspace: str = "") -> str`
+### `delegate_to_deepseek(task: str, context: str = "", model: str = "", workspace: str = "", thinking: str = "", reasoning_effort: str = "") -> str`
 Runs a DeepSeek worker loop and returns a formatted structured result.
 
 - `task` — what to accomplish, with success criteria and file paths.
 - `context` — optional project conventions / output format / related files.
 - `model` — optional per-call override (e.g. `deepseek-v4-flash`); empty = config default.
 - `workspace` — optional per-call workspace override (must exist; else error). Empty = config default (cwd).
+- `thinking` — optional `"on"`/`"off"` chain-of-thought override; empty = config default (on).
+- `reasoning_effort` — optional `"low"`/`"medium"`/`"high"`/`"max"`; empty = config default (`max`). Ignored when thinking is off.
 
 Short-circuits with a disabled message when the effective mode is `off`.
 
@@ -114,7 +117,7 @@ Internally `run_agent` returns a dict: `final_message`, `files_changed: [{path, 
 
 - OpenAI-compatible client: `base_url=https://api.deepseek.com`, `tool_choice="auto"`.
 - System prompt states: workspace path, files-only tool list, "read before edit", "iterate file-by-file for batch work", "don't ask the parent questions — make and document assumptions", "on tool ERROR decide retry/skip/stop, don't loop". Asks the worker to end with optional `ASSUMPTIONS:` and `COULD NOT DO:` sections.
-- **Thinking-mode passthrough:** append the full `response.model_dump(exclude_none=True)` assistant message (including `reasoning_content`) to `messages` each turn; required or v4-pro returns HTTP 400.
+- **Thinking mode:** when enabled (default), each request adds `extra_body={"thinking": {"type": "enabled"}}` + `reasoning_effort`. Passthrough: append the full `response.model_dump(exclude_none=True)` assistant message (including `reasoning_content`) to `messages` each turn; required with tool calls or the API returns HTTP 400. `reasoning_content` is never included in the tool result returned to Claude.
 - Loop until the assistant returns no `tool_calls` (done, `status="ok"`) or `max_turns` reached. On max_turns, return a result with `status="max_turns"` and the partial manifest (do not discard work). `AgentLoopError` is reserved for unrecoverable API errors and is caught by the server.
 - **Retry:** connection error / rate limit / 5xx → retry with linear backoff (2 attempts). 4xx → fail fast.
 - Logs to `~/.deepseek-mcp/server.log` (600); `content`/`new_string` redacted. Usage line per delegation in `~/.deepseek-mcp/usage.log` (600), task truncated to 60 chars, context never logged.
@@ -131,11 +134,13 @@ Internally `run_agent` returns a dict: `final_message`, `files_changed: [{path, 
   "workspace": "",
   "allowed_tools": ["Read", "Write", "Edit", "Glob", "Grep"],
   "denylist": [],
-  "base_url": "https://api.deepseek.com"
+  "base_url": "https://api.deepseek.com",
+  "thinking": true,
+  "reasoning_effort": "max"
 }
 ```
 
-Precedence: env (`DEEPSEEK_API_KEY`, `DEEPSEEK_WORKSPACE`, `DEEPSEEK_MODE`) > config file > defaults. Empty/missing `workspace` → cwd. Invalid `max_turns`/`allowed_tools` → warn + default. `allowed_tools` is intersected with the implemented files-only set (Bash can never be enabled even if a user adds it).
+Precedence: env (`DEEPSEEK_API_KEY`, `DEEPSEEK_WORKSPACE`, `DEEPSEEK_MODE`) > config file > defaults. Empty/missing `workspace` → cwd. Invalid `max_turns`/`allowed_tools`/`reasoning_effort` → warn + default. `allowed_tools` is intersected with the implemented files-only set (Bash can never be enabled even if a user adds it).
 
 ## 12. Testing (TDD — tests first)
 
