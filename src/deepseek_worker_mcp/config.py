@@ -11,8 +11,8 @@ DEFAULT_MODEL = "deepseek-v4-pro"
 DEFAULT_MAX_TURNS = 50
 FILES_ONLY_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"]
 DEFAULT_BASE_URL = "https://api.deepseek.com"
-DEFAULT_THINKING = False
-DEFAULT_REASONING_EFFORT = "high"
+DEFAULT_THINKING = True
+DEFAULT_REASONING_EFFORT = "max"
 VALID_REASONING_EFFORT = ("low", "medium", "high", "max")
 
 logger = logging.getLogger(__name__)

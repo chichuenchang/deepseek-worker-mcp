@@ -118,8 +118,9 @@ def _done_response():
 
 
 def test_thinking_off_omits_extra_body(tmp_path):
+    cfg = Config(api_key="sk-x", workspace=tmp_path, thinking=False)
     client = _FakeClient([_done_response()])
-    run_agent("x", _cfg(tmp_path), client=client)
+    run_agent("x", cfg, client=client)
     kw = client.completions.calls[0]
     assert "extra_body" not in kw
     assert "reasoning_effort" not in kw

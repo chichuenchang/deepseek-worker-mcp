@@ -52,26 +52,26 @@ def test_allowed_tools_sanitized(tmp_path, monkeypatch):
     assert cfg.allowed_tools == ["Read", "Write"]
 
 
-def test_thinking_defaults_off(tmp_path, monkeypatch):
+def test_thinking_defaults_on_max(tmp_path, monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     p = write_cfg(tmp_path, {"api_key": "sk-x"})
-    cfg = Config.load(config_path=p)
-    assert cfg.thinking is False
-    assert cfg.reasoning_effort == "high"
-
-
-def test_thinking_parsed(tmp_path, monkeypatch):
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
-    p = write_cfg(tmp_path, {"api_key": "sk-x", "thinking": True, "reasoning_effort": "max"})
     cfg = Config.load(config_path=p)
     assert cfg.thinking is True
     assert cfg.reasoning_effort == "max"
 
 
+def test_thinking_parsed(tmp_path, monkeypatch):
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    p = write_cfg(tmp_path, {"api_key": "sk-x", "thinking": False, "reasoning_effort": "low"})
+    cfg = Config.load(config_path=p)
+    assert cfg.thinking is False
+    assert cfg.reasoning_effort == "low"
+
+
 def test_bad_reasoning_effort_falls_back(tmp_path, monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     p = write_cfg(tmp_path, {"api_key": "sk-x", "reasoning_effort": "bogus"})
-    assert Config.load(config_path=p).reasoning_effort == "high"
+    assert Config.load(config_path=p).reasoning_effort == "max"
 
 
 def test_workspace_missing_falls_back_to_cwd(tmp_path, monkeypatch):

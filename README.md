@@ -45,17 +45,17 @@ Restart Claude Code afterward to load the new MCP server.
   "allowed_tools": ["Read", "Write", "Edit", "Glob", "Grep"],
   "denylist": [],
   "base_url": "https://api.deepseek.com",
-  "thinking": false,
-  "reasoning_effort": "high"
+  "thinking": true,
+  "reasoning_effort": "max"
 }
 ```
 
 - Env overrides: `DEEPSEEK_API_KEY`, `DEEPSEEK_WORKSPACE`, `DEEPSEEK_MODE`.
 - Empty `workspace` follows Claude Code's launch directory (cwd).
 - `allowed_tools` is intersected with the files-only set — **Bash can never be enabled**.
-- `thinking` enables DeepSeek v4 chain-of-thought (`reasoning_content`); off by default to
-  save tokens on mechanical work. `reasoning_effort` (`low`/`medium`/`high`/`max`) tunes depth
-  when thinking is on. Both can be overridden per call.
+- `thinking` enables DeepSeek v4 chain-of-thought (`reasoning_content`); on by default at
+  `reasoning_effort: "max"`. Effort levels: `low`/`medium`/`high`/`max`. Set `thinking: false`
+  or pass `thinking="off"` per call to save tokens on purely mechanical work.
 
 ## Usage
 
