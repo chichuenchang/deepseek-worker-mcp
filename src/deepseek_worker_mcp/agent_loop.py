@@ -81,9 +81,12 @@ def _redact_args_for_log(args: dict) -> dict:
     return out
 
 
-def run_agent(task, config, model=None, workspace=None, client=None) -> dict:
+def run_agent(task, config, model=None, workspace=None, client=None,
+              thinking=None, reasoning_effort=None) -> dict:
     ws = workspace or config.workspace
     use_model = model or config.model
+    use_thinking = config.thinking if thinking is None else bool(thinking)
+    use_effort = reasoning_effort or config.reasoning_effort
     client = client or OpenAI(api_key=config.api_key, base_url=config.base_url)
     tools = build_tool_schemas(config.allowed_tools)
     tracker = ChangeTracker()
@@ -111,7 +114,10 @@ def run_agent(task, config, model=None, workspace=None, client=None) -> dict:
         }
 
     for turn in range(config.max_turns):
-        response = _call_with_retry(client, use_model, messages, tools, turn)
+        response = _call_with_retry(
+            client, use_model, messages, tools, turn,
+            thinking=use_thinking, reasoning_effort=use_effort,
+        )
         usage = getattr(response, "usage", None)
         if usage:
             total_prompt += usage.prompt_tokens
@@ -162,13 +168,21 @@ def run_agent(task, config, model=None, workspace=None, client=None) -> dict:
     }
 
 
-def _call_with_retry(client, model, messages, tools, turn):
+def _call_with_retry(client, model, messages, tools, turn,
+                     thinking=False, reasoning_effort="high"):
+    kwargs = {
+        "model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
+    }
+    if thinking:
+        # DeepSeek v4 thinking mode: enabled per-request via extra_body. reasoning_effort
+        # tunes depth. CoT comes back as message.reasoning_content, which the loop already
+        # round-trips by re-appending the full assistant message (required or the API 400s).
+        kwargs["extra_body"] = {"thinking": {"type": "enabled"}}
+        kwargs["reasoning_effort"] = reasoning_effort
     last_exc = None
     for attempt in range(1 + API_RETRY_ATTEMPTS):
         try:
-            return client.chat.completions.create(
-                model=model, messages=messages, tools=tools, tool_choice="auto",
-            )
+            return client.chat.completions.create(**kwargs)
         except (APIConnectionError, RateLimitError) as e:
             last_exc = e
             time.sleep(API_RETRY_BACKOFF_SECONDS * (attempt + 1))

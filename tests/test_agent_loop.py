@@ -71,14 +71,17 @@ class _FakeResponse:
 class _FakeCompletions:
     def __init__(self, responses):
         self._responses = list(responses)
+        self.calls = []
 
     def create(self, **kwargs):
+        self.calls.append(kwargs)
         return self._responses.pop(0)
 
 
 class _FakeClient:
     def __init__(self, responses):
-        self.chat = types.SimpleNamespace(completions=_FakeCompletions(responses))
+        self.completions = _FakeCompletions(responses)
+        self.chat = types.SimpleNamespace(completions=self.completions)
 
 
 def _cfg(ws):
@@ -105,6 +108,38 @@ def test_run_agent_writes_file_and_manifests(tmp_path):
     assert result["assumptions"] == ["none"]
     assert result["metrics"]["tool_calls"] == 1
     assert result["metrics"]["tokens"]["total"] == 30  # 2 calls * (10 + 5)
+
+
+def _done_response():
+    return _FakeResponse(
+        _FakeMessage(content="Done.", tool_calls=None),
+        {"role": "assistant", "content": "Done."},
+    )
+
+
+def test_thinking_off_omits_extra_body(tmp_path):
+    client = _FakeClient([_done_response()])
+    run_agent("x", _cfg(tmp_path), client=client)
+    kw = client.completions.calls[0]
+    assert "extra_body" not in kw
+    assert "reasoning_effort" not in kw
+
+
+def test_thinking_on_sends_extra_body_and_effort(tmp_path):
+    client = _FakeClient([_done_response()])
+    run_agent("x", _cfg(tmp_path), client=client, thinking=True, reasoning_effort="max")
+    kw = client.completions.calls[0]
+    assert kw["extra_body"] == {"thinking": {"type": "enabled"}}
+    assert kw["reasoning_effort"] == "max"
+
+
+def test_thinking_defaults_from_config(tmp_path):
+    cfg = Config(api_key="sk-x", workspace=tmp_path, thinking=True, reasoning_effort="low")
+    client = _FakeClient([_done_response()])
+    run_agent("x", cfg, client=client)
+    kw = client.completions.calls[0]
+    assert kw["extra_body"] == {"thinking": {"type": "enabled"}}
+    assert kw["reasoning_effort"] == "low"
 
 
 def test_run_agent_hits_max_turns(tmp_path):

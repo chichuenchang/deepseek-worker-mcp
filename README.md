@@ -44,20 +44,25 @@ Restart Claude Code afterward to load the new MCP server.
   "workspace": "",
   "allowed_tools": ["Read", "Write", "Edit", "Glob", "Grep"],
   "denylist": [],
-  "base_url": "https://api.deepseek.com"
+  "base_url": "https://api.deepseek.com",
+  "thinking": false,
+  "reasoning_effort": "high"
 }
 ```
 
 - Env overrides: `DEEPSEEK_API_KEY`, `DEEPSEEK_WORKSPACE`, `DEEPSEEK_MODE`.
 - Empty `workspace` follows Claude Code's launch directory (cwd).
 - `allowed_tools` is intersected with the files-only set — **Bash can never be enabled**.
+- `thinking` enables DeepSeek v4 chain-of-thought (`reasoning_content`); off by default to
+  save tokens on mechanical work. `reasoning_effort` (`low`/`medium`/`high`/`max`) tunes depth
+  when thinking is on. Both can be overridden per call.
 
 ## Usage
 
 In a Claude Code session, just describe a bounded mechanical job; the `delegate-to-deepseek` skill
 guides Claude on when to call the tool. Or check health: ask Claude to call `ping`.
 
-Per-call overrides: `delegate_to_deepseek(task, context, model="deepseek-v4-flash", workspace="./src")`.
+Per-call overrides: `delegate_to_deepseek(task, context, model="deepseek-v4-flash", workspace="./src", thinking="on", reasoning_effort="max")`.
 
 ### Turning delegation on/off
 

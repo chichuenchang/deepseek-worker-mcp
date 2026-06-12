@@ -20,7 +20,7 @@ from mcp.server.fastmcp import FastMCP
 
 from . import __version__
 from .agent_loop import AgentLoopError, run_agent
-from .config import Config
+from .config import Config, VALID_REASONING_EFFORT
 
 _LOG_DIR = Path.home() / ".deepseek-mcp"
 _LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -78,7 +78,11 @@ def ping() -> str:
     """Health check. Returns version, mode, and config status."""
     try:
         cfg = Config.load()
-        status = f"workspace={_shorten_path(cfg.workspace)} (sandbox), model={cfg.model}"
+        think = f"on(effort={cfg.reasoning_effort})" if cfg.thinking else "off"
+        status = (
+            f"workspace={_shorten_path(cfg.workspace)} (sandbox), "
+            f"model={cfg.model}, thinking={think}"
+        )
     except Exception as e:
         status = f"NOT_CONFIGURED ({e})"
     return f"pong from deepseek-worker-mcp v{__version__} | mode={_effective_mode()} | {status}"
@@ -105,7 +109,10 @@ def deepseek_set_mode(mode: str) -> str:
 
 
 @mcp.tool()
-def delegate_to_deepseek(task: str, context: str = "", model: str = "", workspace: str = "") -> str:
+def delegate_to_deepseek(
+    task: str, context: str = "", model: str = "", workspace: str = "",
+    thinking: str = "", reasoning_effort: str = "",
+) -> str:
     """Delegate a focused, mechanical file task to DeepSeek as a files-only sub-agent.
 
     DeepSeek runs its own loop with Read/Write/Edit/Glob/Grep inside the workspace
@@ -118,6 +125,11 @@ def delegate_to_deepseek(task: str, context: str = "", model: str = "", workspac
         context: Optional conventions / output format / related files.
         model: Optional model override (e.g. "deepseek-v4-flash"). Empty = config default.
         workspace: Optional workspace override (must exist). Empty = config default.
+        thinking: Optional "on"/"off" to enable/disable v4 thinking (chain-of-thought)
+                  for this call. Empty = config default. Costs more tokens; use for
+                  tasks needing reasoning, not pure mechanical batch work.
+        reasoning_effort: Optional "low"/"medium"/"high"/"max" depth when thinking is on.
+                  Empty = config default. Ignored if thinking is off.
     """
     if _effective_mode() == "off":
         return (
@@ -136,13 +148,33 @@ def delegate_to_deepseek(task: str, context: str = "", model: str = "", workspac
             return f"ERROR: workspace override does not exist: {workspace}"
         ws_override = ws_path
 
+    think_override = None
+    t = (thinking or "").strip().lower()
+    if t in ("on", "true", "1", "yes"):
+        think_override = True
+    elif t in ("off", "false", "0", "no"):
+        think_override = False
+    elif t:
+        return f"ERROR: thinking must be 'on' or 'off' (got {thinking!r})"
+
+    effort_override = None
+    e = (reasoning_effort or "").strip().lower()
+    if e:
+        if e not in VALID_REASONING_EFFORT:
+            return f"ERROR: reasoning_effort must be one of {VALID_REASONING_EFFORT} (got {reasoning_effort!r})"
+        effort_override = e
+
     full_task = task if not context else f"{task}\n\n# Additional context\n{context}"
     logger.info(
-        "delegate invoked. task_len=%d context_len=%d model=%s",
+        "delegate invoked. task_len=%d context_len=%d model=%s thinking=%s",
         len(task), len(context), model or config.model,
+        think_override if think_override is not None else config.thinking,
     )
     try:
-        result = run_agent(full_task, config, model=model or None, workspace=ws_override)
+        result = run_agent(
+            full_task, config, model=model or None, workspace=ws_override,
+            thinking=think_override, reasoning_effort=effort_override,
+        )
     except AgentLoopError as e:
         logger.exception("agent loop failed")
         return f"ERROR: DeepSeek agent loop failed: {e}"

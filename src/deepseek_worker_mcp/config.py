@@ -11,6 +11,9 @@ DEFAULT_MODEL = "deepseek-v4-pro"
 DEFAULT_MAX_TURNS = 50
 FILES_ONLY_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"]
 DEFAULT_BASE_URL = "https://api.deepseek.com"
+DEFAULT_THINKING = False
+DEFAULT_REASONING_EFFORT = "high"
+VALID_REASONING_EFFORT = ("low", "medium", "high", "max")
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +27,8 @@ class Config:
     allowed_tools: list = field(default_factory=lambda: list(FILES_ONLY_TOOLS))
     denylist: list = field(default_factory=list)
     base_url: str = DEFAULT_BASE_URL
+    thinking: bool = DEFAULT_THINKING
+    reasoning_effort: str = DEFAULT_REASONING_EFFORT
 
     @classmethod
     def load(cls, config_path: Path | None = None) -> "Config":
@@ -70,6 +75,12 @@ class Config:
         if not isinstance(denylist, list) or not all(isinstance(d, str) for d in denylist):
             denylist = []
 
+        thinking = bool(data.get("thinking", DEFAULT_THINKING))
+
+        effort = str(data.get("reasoning_effort", DEFAULT_REASONING_EFFORT)).strip().lower()
+        if effort not in VALID_REASONING_EFFORT:
+            effort = DEFAULT_REASONING_EFFORT
+
         return cls(
             api_key=api_key,
             workspace=workspace,
@@ -78,4 +89,6 @@ class Config:
             allowed_tools=allowed,
             denylist=denylist,
             base_url=str(data.get("base_url", DEFAULT_BASE_URL)),
+            thinking=thinking,
+            reasoning_effort=effort,
         )
