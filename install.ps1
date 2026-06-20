@@ -10,7 +10,11 @@ Write-Host "deepseek-worker-mcp installer"
 
 if (-not (Test-Path $venv)) {
     if (Get-Command uv -ErrorAction SilentlyContinue) { uv venv $venv }
-    else { python -m venv $venv }
+    else {
+        & python -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"
+        if ($LASTEXITCODE -ne 0) { throw "Python 3.10+ required (pyproject requires-python >=3.10)" }
+        python -m venv $venv
+    }
 }
 $py = Join-Path $venv "Scripts\python.exe"
 if (Get-Command uv -ErrorAction SilentlyContinue) {
@@ -25,9 +29,9 @@ New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
 if (-not (Test-Path $cfg)) {
     $key = Read-Host "Paste DeepSeek API key (Enter to skip)"
     if (-not $key) { $key = "PASTE_YOUR_DEEPSEEK_KEY_HERE" }
-    @{ api_key = $key; model = "deepseek-v4-pro"; max_turns = 50;
+    @{ api_key = $key; model = "deepseek-v4-pro"; max_turns = 50; workspace = "";
        allowed_tools = @("Read", "Write", "Edit", "Glob", "Grep"); denylist = @();
-       thinking = $true; reasoning_effort = "max" } |
+       base_url = "https://api.deepseek.com"; thinking = $true; reasoning_effort = "max" } |
         ConvertTo-Json | Set-Content -Encoding utf8 $cfg
     Write-Host "wrote $cfg"
 }

@@ -1,6 +1,6 @@
 # deepseek-worker-mcp Implementation Plan
 
-> **Status (historical):** This plan delivered v0.1.0 (Tasks 0–12). Work added since — the `deepseek_set_mode` toggle in v0.2.0 — is not covered here; see [CHANGELOG.md](../../../CHANGELOG.md) and the design spec. Kept as the v1 implementation record.
+> **Status (historical):** This plan delivered v0.1.0 (Tasks 0–12). Work added since — the `deepseek_set_mode` toggle (v0.2.0) and DeepSeek v4 thinking mode (v0.3.0) — is not covered here; see [CHANGELOG.md](../../../CHANGELOG.md) and the design spec. Kept as the v1 implementation record.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

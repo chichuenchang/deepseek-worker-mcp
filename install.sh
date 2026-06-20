@@ -7,7 +7,11 @@ CFG_DIR="$HOME/.deepseek-mcp"; CFG="$CFG_DIR/config.json"
 SKILL_DST="$HOME/.claude/skills/delegate-to-deepseek"
 
 if [ ! -d "$VENV" ]; then
-    if command -v uv >/dev/null 2>&1; then uv venv "$VENV"; else python3 -m venv "$VENV"; fi
+    if command -v uv >/dev/null 2>&1; then uv venv "$VENV"; else
+        python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
+            || { echo "Python 3.10+ required (pyproject requires-python >=3.10)" >&2; exit 1; }
+        python3 -m venv "$VENV"
+    fi
 fi
 if command -v uv >/dev/null 2>&1; then
     uv pip install --python "$VENV/bin/python" -e "$PROJ"
@@ -21,7 +25,7 @@ if [ ! -f "$CFG" ]; then
     read -rsp "Paste DeepSeek API key (Enter to skip): " KEY < /dev/tty || true; echo
     [ -z "$KEY" ] && KEY="PASTE_YOUR_DEEPSEEK_KEY_HERE"
     ( umask 077; cat > "$CFG" <<EOF
-{"api_key":"$KEY","model":"deepseek-v4-pro","max_turns":50,"allowed_tools":["Read","Write","Edit","Glob","Grep"],"denylist":[],"thinking":true,"reasoning_effort":"max"}
+{"api_key":"$KEY","model":"deepseek-v4-pro","max_turns":50,"workspace":"","allowed_tools":["Read","Write","Edit","Glob","Grep"],"denylist":[],"base_url":"https://api.deepseek.com","thinking":true,"reasoning_effort":"max"}
 EOF
 )
     echo "wrote $CFG"

@@ -29,7 +29,7 @@ default `denylist` lets you refuse secret-pattern paths (e.g. `.env*`, `.git`, `
 ./install.sh
 ```
 
-The installer creates a `.venv`, installs the package, writes a config template at
+**Requires Python 3.10+.** The installer creates a `.venv`, installs the package, writes a config template at
 `~/.deepseek-mcp/config.json` (prompts for your DeepSeek API key), registers the server with
 Claude Code (`claude mcp add deepseek -s user`), and deploys the `delegate-to-deepseek` skill.
 Restart Claude Code afterward to load the new MCP server.
@@ -62,7 +62,7 @@ Restart Claude Code afterward to load the new MCP server.
 In a Claude Code session, just describe a bounded mechanical job; the `delegate-to-deepseek` skill
 guides Claude on when to call the tool. Or check health: ask Claude to call `ping`.
 
-Per-call overrides: `delegate_to_deepseek(task, context, model="deepseek-v4-flash", workspace="./src", thinking="on", reasoning_effort="max")`.
+Per-call overrides: `delegate_to_deepseek(task, context, model="deepseek-v4-flash", workspace="./src", thinking="off")` (each arg differs from a default; `reasoning_effort` is ignored when `thinking="off"`).
 
 ### Turning delegation on/off
 
@@ -85,9 +85,15 @@ Always verify by reading a sample of changed files / running tests before declar
 ```powershell
 .venv\Scripts\python -m pytest tests/ -q
 ```
+```bash
+.venv/bin/python -m pytest tests/ -q
+```
 
 Offline by default. To run the live smoke test against `deepseek-v4-flash`:
 
 ```powershell
 $env:DEEPSEEK_LIVE = "1"; .venv\Scripts\python -m pytest tests/test_live_smoke.py -q
+```
+```bash
+DEEPSEEK_LIVE=1 .venv/bin/python -m pytest tests/test_live_smoke.py -q
 ```
