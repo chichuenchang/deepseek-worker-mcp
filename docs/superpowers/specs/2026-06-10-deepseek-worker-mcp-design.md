@@ -119,7 +119,7 @@ Internally `run_agent` returns a dict: `final_message`, `files_changed: [{path, 
 - System prompt states: workspace path, files-only tool list, "read before edit", "iterate file-by-file for batch work", "don't ask the parent questions — make and document assumptions", "on tool ERROR decide retry/skip/stop, don't loop". Asks the worker to end with optional `ASSUMPTIONS:` and `COULD NOT DO:` sections.
 - **Thinking mode:** when enabled (default), each request adds `extra_body={"thinking": {"type": "enabled"}}` + `reasoning_effort`. Passthrough: append the full `response.model_dump(exclude_none=True)` assistant message (including `reasoning_content`) to `messages` each turn; required with tool calls or the API returns HTTP 400. `reasoning_content` is never included in the tool result returned to Claude.
 - Loop until the assistant returns no `tool_calls` (done, `status="ok"`) or `max_turns` reached. On max_turns, return a result with `status="max_turns"` and the partial manifest (do not discard work). `AgentLoopError` is reserved for unrecoverable API errors and is caught by the server.
-- **Retry:** connection error / rate limit / 5xx → retry with linear backoff (2 attempts). 4xx → fail fast.
+- **Retry:** connection error / rate limit / 5xx → retry with linear backoff (2 retries, 3 total attempts). 4xx → fail fast.
 - Logs to `~/.deepseek-mcp/server.log` (600); `content`/`new_string` redacted. Usage line per delegation in `~/.deepseek-mcp/usage.log` (600), task truncated to 60 chars, context never logged.
 
 ## 11. Config
